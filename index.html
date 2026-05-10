@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Absensi QR Code — Firebase</title>
+
+<!-- QR Code Generator -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<!-- QR Scanner -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<!-- Firebase v9 compat -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500;700&display=swap');
+
+:root {
+  --bg: #0a0f1e;
+  --surface: #111827;
+  --surface2: #1a2236;
+  --border: #1f2d45;
+  --accent: #3b82f6;
+  --accent2: #06b6d4;
+  --green: #10b981;
+  --red: #ef4444;
+  --gold: #f59e0b;
+  --text: #e2e8f0;
+  --muted: #64748b;
+  --white: #ffffff;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(59,130,246,.15), transparent),
+    radial-gradient(ellipse 60% 40% at 80% 80%, rgba(6,182,212,.08), transparent);
+}
+
+/* SCREENS */
+.screen { display:none; animation: fadeUp .4s ease both; }
+.screen.active { display:block; }
+@keyframes fadeUp {
+  from { opacity:0; transform:translateY(20px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+
+/* ── SETUP BANNER (shown when Firebase not configured) ── */
+#setup-banner {
+  background: linear-gradient(135deg, #1a1000, #2d1f00);
+  border: 1px solid #92400e;
+  border-radius: 12px;
+  padding: 20px 24px;
+  margin: 16px auto;
+  max-width: 560px;
+  display: none;
+}
+#setup-banner h3 { color: var(--gold); font-size: 14px; margin-bottom: 8px; display:flex; align-items:center; gap:8px; }
+#setup-banner p  { color: #fbbf24; font-size: 13px; line-height: 1.7; }
+#setup-banner code {
+  background: rgba(251,191,36,.15);
+  color: #fcd34d;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: 'Fira Code', monospace;
+  font-size: 12px;
+}
+
+/* HEADER */
+.header {
+  text-align: center;
+  padding: 40px 20px 16px;
+}
+.header-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(59,130,246,.12);
+  border: 1px solid rgba(59,130,246,.3);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 11px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 14px;
+}
+.header-pill .dot-live {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--green);
+  animation: pulse 1.5s ease infinite;
+}
+.header h1 {
+  font-size: clamp(28px, 7vw, 46px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -.03em;
+  background: linear-gradient(135deg, var(--white) 0%, var(--accent2) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.header-sub {
+  font-size: 13px; color: var(--muted); margin-top: 6px;
+}
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.85)} }
+
+/* CARD */
+.card {
+  max-width: 500px;
+  margin: 16px auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 28px 24px;
+  position: relative;
+  overflow: hidden;
+}
+.card::before {
+  content:'';
+  position:absolute; top:0; left:0; right:0; height:1px;
+  background: linear-gradient(90deg, transparent, var(--accent), var(--accent2), transparent);
+}
+.card-glow {
+  position:absolute; top:-60px; right:-60px;
+  width:180px; height:180px;
+  background: radial-gradient(circle, rgba(59,130,246,.1), transparent 70%);
+  pointer-events:none;
+}
+
+/* TABS */
+.tab-bar {
+  display:flex; gap:4px;
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 4px;
+  margin-bottom: 24px;
+}
+.tab {
+  flex:1; padding: 9px 6px;
+  font-size: 12px; font-weight: 700;
+  letter-spacing: .04em; text-transform: uppercase;
+  cursor: pointer; text-align: center;
+  color: var(--muted);
+  border-radius: 7px;
+  transition: all .2s;
+}
+.tab.active {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(59,130,246,.35);
+}
+
+/* FORM */
+.form-group { margin-bottom: 18px; }
+label {
+  display:block;
+  font-size: 11px; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase;
+  color: var(--muted); margin-bottom: 8px;
+}
+input, select {
+  width: 100%;
+  padding: 12px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 15px; color: var(--text);
+  outline: none;
+  transition: border-color .2s, box-shadow .2s;
+}
+input:focus, select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(59,130,246,.2);
+}
+input::placeholder { color: var(--muted); }
+select option { background: var(--surface); }
+
+/* FIREBASE CONFIG FIELDS */
+.config-grid {
+  display: grid;
+  gap: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.config-grid input {
+  font-family: 'Fira Code', monospace;
+  font-size: 12px;
+  padding: 10px 12px;
+}
+.config-label {
+  font-family: 'Fira Code', monospace;
+  font-size: 10px; color: var(--accent2);
+  letter-spacing: .08em; text-transform: uppercase;
+  margin-bottom: 5px;
+}
+
+/* BUTTONS */
+.btn {
+  display:block; width:100%;
+  padding: 13px 20px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 14px; font-weight: 700;
+  letter-spacing: .04em;
+  border: none; border-radius: 10px;
+  cursor: pointer;
+  transition: all .18s;
+  position: relative; overflow: hidden;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  color: #fff;
+  box-shadow: 0 4px 20px rgba(59,130,246,.4);
+}
+.btn-green {
+  background: linear-gradient(135deg, #059669, var(--green));
+  color: #fff;
+  box-shadow: 0 4px 20px rgba(16,185,129,.35);
+}
+.btn-outline {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  margin-top: 10px;
+}
+.btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+.btn-gold {
+  background: linear-gradient(135deg, #d97706, var(--gold));
+  color: #fff;
+  box-shadow: 0 4px 20px rgba(245,158,11,.35);
+  margin-top: 10px;
+}
+.btn-danger {
+  background: linear-gradient(135deg, #dc2626, var(--red));
+  color: #fff;
+  margin-top: 10px;
+}
+
+/* QR DISPLAY */
+.qr-wrap {
+  display:flex; flex-direction:column; align-items:center; gap:16px;
+}
+#qrcode-display canvas, #qrcode-display img {
+  border: 8px solid #fff;
+  border-radius: 12px;
+  box-shadow: 0 0 40px rgba(59,130,246,.3), 0 20px 60px rgba(0,0,0,.5);
+}
+.qr-info {
+  text-align:center;
+  font-family: 'Fira Code', monospace;
+  font-size: 12px; color: var(--muted);
+}
+
+/* SCANNER */
+#reader {
+  width: 100%; max-width: 340px;
+  margin: 0 auto;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid var(--border);
+}
+
+/* STATUS */
+.scan-status {
+  display:flex; align-items:center; gap:10px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 13px; font-weight: 600;
+  margin-top: 12px;
+}
+.scan-status.waiting { background:rgba(245,158,11,.1); color:var(--gold); border:1px solid rgba(245,158,11,.3); }
+.scan-status.success { background:rgba(16,185,129,.1); color:var(--green); border:1px solid rgba(16,185,129,.3); }
+.scan-status.error   { background:rgba(239,68,68,.1);  color:var(--red);  border:1px solid rgba(239,68,68,.3); }
+.blink { animation: pulse 1.2s ease infinite; }
+
+/* BADGES */
+.badge-row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+.badge {
+  display:inline-flex; align-items:center; gap:5px;
+  padding: 5px 12px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing:.06em; text-transform:uppercase;
+}
+.badge-blue { background:rgba(59,130,246,.15); color:var(--accent); border:1px solid rgba(59,130,246,.3); }
+.badge-cyan { background:rgba(6,182,212,.15); color:var(--accent2); border:1px solid rgba(6,182,212,.3); }
+.badge-green { background:rgba(16,185,129,.15); color:var(--green); border:1px solid rgba(16,185,129,.3); }
+.badge-red { background:rgba(239,68,68,.15); color:var(--red); border:1px solid rgba(239,68,68,.3); }
+
+/* TABLE */
+.att-table {
+  width:100%; border-collapse:collapse; font-size:13px;
+}
+.att-table th {
+  font-size: 10px; font-weight: 700;
+  letter-spacing:.1em; text-transform:uppercase;
+  color: var(--muted); padding: 10px 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.att-table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid rgba(31,45,69,.6);
+  vertical-align: middle;
+}
+.att-table tr:hover td { background: rgba(59,130,246,.04); }
+.mono { font-family:'Fira Code',monospace; font-size:11px; color:var(--muted); }
+.status-hadir { color:var(--green); font-weight:700; font-size:11px; letter-spacing:.06em; }
+
+.empty-state {
+  text-align:center; padding:40px 20px; color:var(--muted);
+}
+.empty-icon { font-size:40px; margin-bottom:10px; }
+
+/* SUCCESS */
+.success-icon { font-size:64px; text-align:center; margin-bottom:8px; animation:pop .45s cubic-bezier(.34,1.56,.64,1); }
+@keyframes pop { from{transform:scale(.3);opacity:0} to{transform:scale(1);opacity:1} }
+.success-title { font-size:24px; font-weight:800; text-align:center; margin-bottom:4px; }
+.success-sub { text-align:center; color:var(--muted); font-size:13px; margin-bottom:20px; }
+
+.receipt {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  font-family: 'Fira Code', monospace;
+  font-size: 13px; line-height: 2.2;
+}
+.receipt-row { display:flex; justify-content:space-between; gap:10px; }
+.receipt-row .r-key { color:var(--muted); flex-shrink:0; }
+.receipt-row .r-val { font-weight:700; text-align:right; color:var(--text); }
+
+/* REALTIME FEED */
+.feed-item {
+  display:flex; align-items:center; gap:12px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 8px;
+  animation: slideIn .3s ease;
+}
+@keyframes slideIn { from{opacity:0;transform:translateX(-10px)} to{opacity:1;transform:translateX(0)} }
+.feed-avatar {
+  width: 36px; height: 36px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border-radius: 8px;
+  display:flex; align-items:center; justify-content:center;
+  font-size:15px; font-weight:800; color:#fff;
+  flex-shrink:0;
+}
+.feed-name { font-size:14px; font-weight:700; }
+.feed-meta { font-size:11px; color:var(--muted); }
+.feed-time { margin-left:auto; font-family:'Fira Code',monospace; font-size:11px; color:var(--muted); flex-shrink:0; }
+
+/* INFO BOX */
+.info-box {
+  background: rgba(59,130,246,.08);
+  border: 1px solid rgba(59,130,246,.2);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 12px; color: #93c5fd;
+  line-height: 1.8; margin-top: 14px;
+}
+.info-box strong { color: var(--accent); }
+.warn-box {
+  background: rgba(245,158,11,.08);
+  border: 1px solid rgba(245,158,11,.2);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 12px; color: #fcd34d;
+  line-height: 1.8; margin-top: 14px;
+}
+
+.section-title {
+  font-size: 11px; font-weight: 700;
+  letter-spacing:.12em; text-transform:uppercase;
+  color: var(--muted); margin-bottom: 12px;
+  display:flex; align-items:center; gap:8px;
+}
+.section-title::after {
+  content:''; flex:1; height:1px; background:var(--border);
+}
+
+.divider { height:1px; background:var(--border); margin: 20px 0; }
+
+/* CLOCK */
+#live-clock {
+  text-align:center; font-family:'Fira Code',monospace;
+  font-size:12px; color:var(--muted); margin-bottom:12px;
+}
+
+/* LOADING */
+.loading { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; padding:20px; justify-content:center; }
+.spinner {
+  width:18px; height:18px; border-radius:50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to{transform:rotate(360deg)} }
+
+/* COUNTER */
+.counter-grid {
+  display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px;
+}
+.counter-card {
+  background:var(--bg); border:1px solid var(--border);
+  border-radius:10px; padding:14px; text-align:center;
+}
+.counter-num { font-size:28px; font-weight:800; color:var(--accent); line-height:1; margin-bottom:4px; }
+.counter-label { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+
+@media (max-width:500px) {
+  .card { margin:10px; padding:20px 16px; }
+  .config-grid { padding:12px; }
+}
+
+/* PRINT */
+@media print {
+  body { background:#fff; color:#000; }
+  .no-print { display:none !important; }
+  .card { border:1px solid #ddd; box-shadow:none; max-width:100%; margin:0; background:#fff; }
+  .att-table th { background:#f5f5f5; color:#555; }
+  .att-table td { color:#000; }
+}
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════
+     SCREEN 0 — FIREBASE SETUP
+══════════════════════════════════════════ -->
+<div id="screen-setup" class="screen active">
+  <div class="header">
+    <div class="header-pill"><span class="dot-live" style="background:var(--gold)"></span>Setup Awal</div>
+    <h1>Konfigurasi Firebase</h1>
+    <div class="header-sub">Isi satu kali — selamanya tersimpan</div>
+  </div>
+  <div class="card">
+    <div class="card-glow"></div>
+
+    <div class="section-title">🔥 Firebase Config</div>
+
+    <div class="warn-box" style="margin-bottom:16px">
+      ⚠️ <strong>Cara mendapatkan config:</strong><br>
+      1. Buka <strong>console.firebase.google.com</strong><br>
+      2. Buat project baru → klik ikon Web (&lt;/&gt;)<br>
+      3. Copy nilai dari <strong>firebaseConfig</strong> dan paste di bawah
+    </div>
+
+    <div class="config-grid">
+      <div>
+        <div class="config-label">apiKey</div>
+        <input type="text" id="cfg-apiKey" placeholder="AIzaSy...">
+      </div>
+      <div>
+        <div class="config-label">authDomain</div>
+        <input type="text" id="cfg-authDomain" placeholder="project-id.firebaseapp.com">
+      </div>
+      <div>
+        <div class="config-label">projectId</div>
+        <input type="text" id="cfg-projectId" placeholder="project-id">
+      </div>
+      <div>
+        <div class="config-label">storageBucket</div>
+        <input type="text" id="cfg-storageBucket" placeholder="project-id.appspot.com">
+      </div>
+      <div>
+        <div class="config-label">messagingSenderId</div>
+        <input type="text" id="cfg-messagingSenderId" placeholder="123456789">
+      </div>
+      <div>
+        <div class="config-label">appId</div>
+        <input type="text" id="cfg-appId" placeholder="1:123:web:abc...">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Secret Key Harian (bebas, rahasia)</label>
+      <input type="text" id="cfg-secretKey" placeholder="Contoh: SEKOLAHKU2025" value="ABSEN2025">
+    </div>
+
+    <div class="form-group">
+      <label>Password Admin</label>
+      <input type="password" id="cfg-adminPass" placeholder="Buat password admin" value="admin123">
+    </div>
+
+    <button class="btn btn-primary" onclick="saveConfig()">🚀 Simpan & Mulai Aplikasi</button>
+
+    <div class="info-box">
+      <strong>Firestore Rules yang diperlukan:</strong><br>
+      Di Firebase Console → Firestore → Rules, set:<br>
+      <code style="font-family:'Fira Code',monospace;font-size:11px;color:#60a5fa">
+        allow read, write: if true;
+      </code><br>
+      (untuk testing — nanti bisa diperketat)
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SCREEN 1 — PILIH PERAN
+══════════════════════════════════════════ -->
+<div id="screen-role" class="screen">
+  <div class="header">
+    <div class="header-pill"><span class="dot-live"></span>Firebase Connected</div>
+    <h1>Sistem Absensi</h1>
+    <div class="header-sub">QR Code berubah otomatis setiap hari</div>
+  </div>
+  <div id="live-clock"></div>
+
+  <div class="card" style="max-width:440px">
+    <div class="card-glow"></div>
+    <div class="tab-bar">
+      <div class="tab active" onclick="switchRole('siswa')">🎒 Siswa</div>
+      <div class="tab" onclick="switchRole('admin')">🔑 Admin</div>
+    </div>
+
+    <!-- SISWA -->
+    <div id="role-siswa">
+      <div class="form-group">
+        <label>Nama Lengkap</label>
+        <input type="text" id="nama" placeholder="Contoh: Ahmad Fauzi" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label>Kelas</label>
+        <input type="text" id="kelas" placeholder="Contoh: X IPA 1">
+      </div>
+      <div class="form-group">
+        <label>Tanggal</label>
+        <input type="date" id="tanggal">
+      </div>
+      <button class="btn btn-primary" onclick="goToScan()">Lanjut ke Scan QR →</button>
+      <div class="info-box" style="margin-top:14px">
+        Scan QR code yang ditampilkan guru. Data absen langsung masuk ke Firebase secara real-time ☁️
+      </div>
+    </div>
+
+    <!-- ADMIN -->
+    <div id="role-admin" style="display:none">
+      <div class="form-group">
+        <label>Password Admin</label>
+        <input type="password" id="admin-pass" placeholder="Password admin" onkeydown="if(event.key==='Enter')loginAdmin()">
+      </div>
+      <button class="btn btn-primary" onclick="loginAdmin()">Masuk sebagai Admin →</button>
+      <button class="btn btn-outline" onclick="showScreen('screen-setup')" style="font-size:12px;padding:10px">⚙️ Ubah Konfigurasi Firebase</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SCREEN 2 — SCAN QR
+══════════════════════════════════════════ -->
+<div id="screen-scan" class="screen">
+  <div class="header">
+    <div class="header-pill">Langkah 2 / 2</div>
+    <h1>Scan QR Code</h1>
+  </div>
+  <div class="card">
+    <div class="badge-row">
+      <span class="badge badge-blue" id="scan-date-badge">—</span>
+      <span class="badge badge-cyan" id="scan-name-badge">—</span>
+    </div>
+    <div id="reader"></div>
+    <div class="scan-status waiting" id="scan-status">
+      <span class="blink">◉</span>
+      <span>Arahkan kamera ke QR code harian…</span>
+    </div>
+    <button class="btn btn-outline no-print" onclick="goBack()">← Kembali</button>
+    <div class="info-box">
+      QR code berbeda setiap hari. Pastikan scan QR yang ditampilkan guru hari ini.
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SCREEN 3 — SUKSES
+══════════════════════════════════════════ -->
+<div id="screen-success" class="screen">
+  <div class="header">
+    <div class="header-pill"><span class="dot-live"></span>Tersimpan ke Firebase</div>
+    <h1>Absen Berhasil!</h1>
+  </div>
+  <div class="card">
+    <div class="success-icon">✅</div>
+    <div class="success-title">Selamat Datang!</div>
+    <div class="success-sub">Data absenmu sudah tersimpan ke cloud ☁️</div>
+    <div class="receipt" id="receipt-box"></div>
+    <button class="btn btn-green" onclick="showScreen('screen-role')" style="margin-top:16px">✓ Selesai</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SCREEN 4 — ADMIN PANEL
+══════════════════════════════════════════ -->
+<div id="screen-admin" class="screen">
+  <div class="header">
+    <div class="header-pill"><span class="dot-live"></span>Admin Panel</div>
+    <h1>Kelola Absensi</h1>
+  </div>
+  <div class="card" style="max-width:600px">
+    <div class="card-glow"></div>
+    <div class="tab-bar">
+      <div class="tab active" onclick="adminTab('qr')">📲 QR Harian</div>
+      <div class="tab" onclick="adminTab('live')">⚡ Live Feed</div>
+      <div class="tab" onclick="adminTab('rekap')">📋 Rekap</div>
+      <div class="tab" onclick="adminTab('setting')">⚙️ Setting</div>
+    </div>
+
+    <!-- QR TAB -->
+    <div id="admin-qr">
+      <div class="badge-row">
+        <span class="badge badge-blue" id="admin-date-badge">—</span>
+        <span class="badge badge-green" id="admin-count-badge">0 hadir</span>
+      </div>
+      <div class="qr-wrap">
+        <div id="qrcode-display"></div>
+        <div class="qr-info" id="qr-validity">Berlaku hari ini</div>
+      </div>
+      <p style="text-align:center;font-size:12px;color:var(--muted);margin-top:12px;line-height:1.7">
+        Tampilkan QR code ini di layar/proyektor.<br>
+        Siswa scan dari HP masing-masing → langsung masuk Firebase.
+      </p>
+    </div>
+
+    <!-- LIVE FEED TAB -->
+    <div id="admin-live" style="display:none">
+      <div class="section-title">⚡ Real-time — otomatis update</div>
+      <div class="counter-grid">
+        <div class="counter-card">
+          <div class="counter-num" id="live-count">0</div>
+          <div class="counter-label">Siswa Hadir Hari Ini</div>
+        </div>
+        <div class="counter-card">
+          <div class="counter-num" id="live-time" style="font-size:18px;color:var(--accent2)">—</div>
+          <div class="counter-label">Terakhir Absen</div>
+        </div>
+      </div>
+      <div id="live-feed">
+        <div class="empty-state"><div class="empty-icon">⚡</div>Menunggu absen masuk…</div>
+      </div>
+    </div>
+
+    <!-- REKAP TAB -->
+    <div id="admin-rekap" style="display:none">
+      <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+        <input type="date" id="filter-date" style="flex:1;min-width:140px" onchange="loadRekap()">
+        <button class="btn btn-primary no-print" style="width:auto;padding:10px 16px" onclick="loadRekap()">Filter</button>
+        <button class="btn btn-gold no-print" style="width:auto;padding:10px 16px;margin-top:0" onclick="printRekap()">🖨️ Print</button>
+      </div>
+      <div id="rekap-container">
+        <div class="empty-state"><div class="empty-icon">📋</div>Pilih tanggal untuk melihat rekap</div>
+      </div>
+    </div>
+
+    <!-- SETTING TAB -->
+    <div id="admin-setting" style="display:none">
+      <div class="form-group">
+        <label>Secret Key Harian</label>
+        <input type="text" id="sk-input" placeholder="Secret key baru">
+      </div>
+      <button class="btn btn-primary" onclick="saveSecretKey()">Simpan Secret Key</button>
+      <div class="divider"></div>
+      <div class="form-group">
+        <label>Ganti Password Admin</label>
+        <input type="password" id="new-pass" placeholder="Password baru (min. 4 karakter)">
+      </div>
+      <button class="btn btn-gold" onclick="changePass()">Ganti Password</button>
+      <div class="divider"></div>
+      <button class="btn btn-outline" onclick="logoutAdmin()">Logout Admin</button>
+      <button class="btn btn-danger" onclick="resetConfig()" style="font-size:12px">🔄 Reset Konfigurasi Firebase</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════════════════════════
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,'0');
+
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+}
+
+function formatDateID(str) {
+  if(!str) return '';
+  const d = new Date(str+'T00:00:00');
+  const days = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+  const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  return `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function hashCode(str) {
+  let h = 0x811c9dc5;
+  for(let i=0;i<str.length;i++){ h ^= str.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
+  return h.toString(16).toUpperCase().padStart(8,'0');
+}
+
+function getDailyPayload(dateStr) {
+  const sk = localStorage.getItem('secretKey') || 'ABSEN2025';
+  return 'ABSEN::' + hashCode(dateStr + sk) + '::' + dateStr;
+}
+
+// ══════════════════════════════════════════════════════════
+// CLOCK
+// ══════════════════════════════════════════════════════════
+function updateClock() {
+  const now = new Date();
+  const el = $('live-clock');
+  if(el) el.textContent = `${formatDateID(todayStr())}  ·  ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// ══════════════════════════════════════════════════════════
+// SCREENS
+// ══════════════════════════════════════════════════════════
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(id).classList.add('active');
+}
+
+// ══════════════════════════════════════════════════════════
+// FIREBASE
+// ══════════════════════════════════════════════════════════
+let db = null;
+let unsubLive = null;
+
+function initFirebase(cfg) {
+  try {
+    if(firebase.apps.length) {
+      firebase.app().delete().then(()=>_initApp(cfg));
+    } else {
+      _initApp(cfg);
+    }
+    return true;
+  } catch(e) {
+    console.error(e);
+    return false;
+  }
+}
+
+function _initApp(cfg) {
+  firebase.initializeApp(cfg);
+  db = firebase.firestore();
+}
+
+// ══════════════════════════════════════════════════════════
+// CONFIG
+// ══════════════════════════════════════════════════════════
+function loadConfig() {
+  const saved = localStorage.getItem('fbConfig');
+  if(saved) {
+    const cfg = JSON.parse(saved);
+    initFirebase(cfg);
+    return true;
+  }
+  return false;
+}
+
+function saveConfig() {
+  const apiKey          = $('cfg-apiKey').value.trim();
+  const authDomain      = $('cfg-authDomain').value.trim();
+  const projectId       = $('cfg-projectId').value.trim();
+  const storageBucket   = $('cfg-storageBucket').value.trim();
+  const messagingSenderId = $('cfg-messagingSenderId').value.trim();
+  const appId           = $('cfg-appId').value.trim();
+  const secretKey       = $('cfg-secretKey').value.trim() || 'ABSEN2025';
+  const adminPass       = $('cfg-adminPass').value.trim() || 'admin123';
+
+  if(!apiKey || !projectId) {
+    alert('Minimal isi apiKey dan projectId!');
+    return;
+  }
+
+  const cfg = { apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId };
+  localStorage.setItem('fbConfig', JSON.stringify(cfg));
+  localStorage.setItem('secretKey', secretKey);
+  localStorage.setItem('adminPass', adminPass);
+
+  const ok = initFirebase(cfg);
+  if(ok) {
+    alert('✅ Konfigurasi disimpan! Aplikasi siap digunakan.');
+    startApp();
+  } else {
+    alert('❌ Gagal koneksi ke Firebase. Periksa kembali config.');
+  }
+}
+
+function resetConfig() {
+  if(!confirm('Reset konfigurasi Firebase? Kamu harus isi ulang.')) return;
+  localStorage.removeItem('fbConfig');
+  showScreen('screen-setup');
+}
+
+// ══════════════════════════════════════════════════════════
+// START APP
+// ══════════════════════════════════════════════════════════
+function startApp() {
+  $('tanggal').value = todayStr();
+  $('filter-date').value = todayStr();
+  showScreen('screen-role');
+}
+
+// ══════════════════════════════════════════════════════════
+// ROLE TAB
+// ══════════════════════════════════════════════════════════
+function switchRole(role) {
+  document.querySelectorAll('#screen-role .tab').forEach((t,i) =>
+    t.classList.toggle('active', i===(role==='siswa'?0:1)));
+  $('role-siswa').style.display = role==='siswa' ? 'block':'none';
+  $('role-admin').style.display = role==='admin' ? 'block':'none';
+}
+
+// ══════════════════════════════════════════════════════════
+// SCAN FLOW
+// ══════════════════════════════════════════════════════════
+let currentUser = {};
+let html5QrCode = null;
+
+function goToScan() {
+  const nama   = $('nama').value.trim();
+  const kelas  = $('kelas').value.trim();
+  const tgl    = $('tanggal').value;
+  if(!nama)  { alert('Nama tidak boleh kosong!'); return; }
+  if(!kelas) { alert('Kelas tidak boleh kosong!'); return; }
+  if(!tgl)   { alert('Pilih tanggal!'); return; }
+  currentUser = { nama, kelas, tanggal: tgl };
+  $('scan-date-badge').textContent = formatDateID(tgl);
+  $('scan-name-badge').textContent = `${nama} · ${kelas}`;
+  $('scan-status').className = 'scan-status waiting';
+  $('scan-status').innerHTML = '<span class="blink">◉</span><span>Arahkan kamera ke QR code harian…</span>';
+  showScreen('screen-scan');
+  startScanner();
+}
+
+function goBack() {
+  stopScanner();
+  showScreen('screen-role');
+}
+
+function startScanner() {
+  if(html5QrCode) { html5QrCode.clear(); html5QrCode = null; }
+  html5QrCode = new Html5Qrcode('reader');
+  html5QrCode.start(
+    { facingMode:'environment' },
+    { fps:10, qrbox:{width:240,height:240} },
+    onScanSuccess,
+    ()=>{}
+  ).catch(() => {
+    $('scan-status').className = 'scan-status error';
+    $('scan-status').innerHTML = '⚠️ Kamera tidak bisa diakses. Pastikan buka via HTTPS dan izinkan akses kamera.';
+  });
+}
+
+function stopScanner() {
+  if(html5QrCode) {
+    html5QrCode.stop().catch(()=>{});
+    html5QrCode.clear();
+    html5QrCode = null;
+  }
+}
+
+function onScanSuccess(decodedText) {
+  const expected = getDailyPayload(currentUser.tanggal);
+  if(decodedText === expected) {
+    stopScanner();
+    $('scan-status').className = 'scan-status success';
+    $('scan-status').innerHTML = '⏳ Menyimpan ke Firebase…';
+    saveAbsenFirebase(currentUser);
+  } else {
+    $('scan-status').className = 'scan-status error';
+    $('scan-status').innerHTML = '❌ QR tidak valid atau bukan untuk hari ini!';
+    setTimeout(() => {
+      $('scan-status').className = 'scan-status waiting';
+      $('scan-status').innerHTML = '<span class="blink">◉</span><span>Coba lagi…</span>';
+    }, 3000);
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// SAVE TO FIREBASE
+// ══════════════════════════════════════════════════════════
+async function saveAbsenFirebase(user) {
+  const now = new Date();
+  const waktu = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+
+  try {
+    // Cek duplikat
+    const existing = await db.collection('absensi')
+      .where('tanggal', '==', user.tanggal)
+      .where('nama', '==', user.nama)
+      .where('kelas', '==', user.kelas)
+      .get();
+
+    if(!existing.empty) {
+      showSuccess(user, waktu, true);
+      return;
+    }
+
+    await db.collection('absensi').add({
+      nama: user.nama,
+      kelas: user.kelas,
+      tanggal: user.tanggal,
+      waktu: waktu,
+      timestamp: firebase.firestore.FieldValue.serverTimestamp()
+    });
+
+    showSuccess(user, waktu, false);
+  } catch(e) {
+    $('scan-status').className = 'scan-status error';
+    $('scan-status').innerHTML = `❌ Gagal simpan: ${e.message}. Cek Firestore Rules!`;
+  }
+}
+
+function showSuccess(user, waktu, isDuplicate) {
+  $('receipt-box').innerHTML = `
+    <div class="receipt-row"><span class="r-key">Nama</span><span class="r-val">${user.nama}</span></div>
+    <div class="receipt-row"><span class="r-key">Kelas</span><span class="r-val">${user.kelas}</span></div>
+    <div class="receipt-row"><span class="r-key">Tanggal</span><span class="r-val">${formatDateID(user.tanggal)}</span></div>
+    <div class="receipt-row"><span class="r-key">Jam Absen</span><span class="r-val">${waktu}</span></div>
+    <div class="receipt-row"><span class="r-key">Status</span><span class="r-val" style="color:var(--green)">${isDuplicate?'⚠️ Sudah absen sebelumnya':'✅ HADIR — Tersimpan ke Firebase'}</span></div>
+  `;
+  showScreen('screen-success');
+}
+
+// ══════════════════════════════════════════════════════════
+// ADMIN
+// ══════════════════════════════════════════════════════════
+function loginAdmin() {
+  const pass  = $('admin-pass').value;
+  const saved = localStorage.getItem('adminPass') || 'admin123';
+  if(pass !== saved) { alert('Password salah!'); return; }
+  $('admin-pass').value = '';
+  openAdminPanel();
+}
+
+function openAdminPanel() {
+  const today = todayStr();
+  $('admin-date-badge').textContent = formatDateID(today);
+  generateAdminQR(today);
+  adminTab('qr');
+  loadLiveFeed();
+  showScreen('screen-admin');
+}
+
+function generateAdminQR(dateStr) {
+  $('qrcode-display').innerHTML = '';
+  new QRCode($('qrcode-display'), {
+    text: getDailyPayload(dateStr),
+    width: 260, height: 260,
+    colorDark: '#000000',
+    colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.M
+  });
+  $('qr-validity').textContent = 'Berlaku: ' + formatDateID(dateStr);
+}
+
+// ══════════════════════════════════════════════════════════
+// ADMIN TABS
+// ══════════════════════════════════════════════════════════
+function adminTab(tab) {
+  ['qr','live','rekap','setting'].forEach(t => {
+    $('admin-'+t).style.display = t===tab ? 'block':'none';
+  });
+  document.querySelectorAll('#screen-admin .tab').forEach((el,i) => {
+    el.classList.toggle('active', ['qr','live','rekap','setting'][i]===tab);
+  });
+  if(tab==='live')  loadLiveFeed();
+  if(tab==='rekap') loadRekap();
+  if(tab==='setting') {
+    $('sk-input').value = localStorage.getItem('secretKey') || 'ABSEN2025';
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// LIVE FEED (real-time listener)
+// ══════════════════════════════════════════════════════════
+function loadLiveFeed() {
+  if(unsubLive) unsubLive();
+  const today = todayStr();
+  $('live-feed').innerHTML = '<div class="loading"><div class="spinner"></div>Memuat data…</div>';
+
+  unsubLive = db.collection('absensi')
+    .where('tanggal','==',today)
+    .orderBy('timestamp','desc')
+    .onSnapshot(snap => {
+      const docs = snap.docs.map(d => d.data());
+      $('live-count').textContent = docs.length;
+      $('admin-count-badge').textContent = docs.length + ' hadir';
+
+      if(docs.length === 0) {
+        $('live-feed').innerHTML = '<div class="empty-state"><div class="empty-icon">⚡</div>Belum ada absen masuk hari ini</div>';
+        $('live-time').textContent = '—';
+        return;
+      }
+
+      $('live-time').textContent = docs[0].waktu || '—';
+      $('live-feed').innerHTML = docs.map(r => `
+        <div class="feed-item">
+          <div class="feed-avatar">${r.nama.charAt(0).toUpperCase()}</div>
+          <div>
+            <div class="feed-name">${r.nama}</div>
+            <div class="feed-meta">${r.kelas}</div>
+          </div>
+          <div class="feed-time">${r.waktu}</div>
+        </div>
+      `).join('');
+    }, err => {
+      $('live-feed').innerHTML = `<div class="empty-state" style="color:var(--red)">❌ Error: ${err.message}</div>`;
+    });
+}
+
+// ══════════════════════════════════════════════════════════
+// REKAP
+// ══════════════════════════════════════════════════════════
+async function loadRekap() {
+  const tgl = $('filter-date').value || todayStr();
+  $('rekap-container').innerHTML = '<div class="loading"><div class="spinner"></div>Memuat dari Firebase…</div>';
+  try {
+    const snap = await db.collection('absensi')
+      .where('tanggal','==',tgl)
+      .orderBy('timestamp','asc')
+      .get();
+    const list = snap.docs.map(d => d.data());
+
+    if(list.length===0) {
+      $('rekap-container').innerHTML = '<div class="empty-state"><div class="empty-icon">📋</div>Tidak ada data untuk tanggal ini</div>';
+      return;
+    }
+
+    let html = `
+      <div style="text-align:center;margin-bottom:16px">
+        <div style="font-size:16px;font-weight:800">${formatDateID(tgl)}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:2px">Total: ${list.length} siswa hadir</div>
+      </div>
+      <table class="att-table">
+        <thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th>Jam</th><th>Status</th></tr></thead>
+        <tbody>
+    `;
+    list.forEach((r,i) => {
+      html += `<tr>
+        <td class="mono">${i+1}</td>
+        <td>${r.nama}</td>
+        <td>${r.kelas}</td>
+        <td class="mono">${r.waktu}</td>
+        <td class="status-hadir">✓ HADIR</td>
+      </tr>`;
+    });
+    html += `</tbody></table>`;
+    $('rekap-container').innerHTML = html;
+  } catch(e) {
+    $('rekap-container').innerHTML = `<div class="empty-state" style="color:var(--red)">❌ ${e.message}</div>`;
+  }
+}
+
+async function printRekap() {
+  const tgl = $('filter-date').value || todayStr();
+  try {
+    const snap = await db.collection('absensi')
+      .where('tanggal','==',tgl)
+      .orderBy('timestamp','asc')
+      .get();
+    const list = snap.docs.map(d => d.data());
+    if(list.length===0) { alert('Tidak ada data!'); return; }
+
+    let html = `<html><head><meta charset="UTF-8">
+    <style>
+      body{font-family:'Segoe UI',Arial,sans-serif;padding:32px 40px;color:#111}
+      h2{margin:0 0 4px;font-size:20px}
+      p{color:#777;font-size:13px;margin:0 0 20px}
+      table{width:100%;border-collapse:collapse;font-size:13px}
+      th{background:#f5f5f5;border:1px solid #ddd;padding:9px 12px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+      td{border:1px solid #ddd;padding:9px 12px}
+      tr:nth-child(even) td{background:#fafafa}
+      .ok{color:#237804;font-weight:700}
+      .footer{margin-top:24px;font-size:11px;color:#999;border-top:1px solid #eee;padding-top:12px}
+    </style></head><body>
+    <h2>Daftar Hadir Siswa</h2>
+    <p>${formatDateID(tgl)} &nbsp;|&nbsp; Total: ${list.length} siswa hadir</p>
+    <table><thead>
+      <tr><th>No</th><th>Nama</th><th>Kelas</th><th>Jam Absen</th><th>Status</th></tr>
+    </thead><tbody>`;
+    list.forEach((r,i) => {
+      html += `<tr><td>${i+1}</td><td>${r.nama}</td><td>${r.kelas}</td><td>${r.waktu}</td><td class="ok">✓ HADIR</td></tr>`;
+    });
+    html += `</tbody></table>
+    <div class="footer">
+      Dicetak: ${new Date().toLocaleString('id-ID')} &nbsp;|&nbsp; 
+      Sistem Absensi QR Code + Firebase
+    </div>
+    </body></html>`;
+
+    const w = window.open('','_blank');
+    w.document.write(html);
+    w.document.close();
+    setTimeout(()=>w.print(), 500);
+  } catch(e) {
+    alert('Gagal load data: '+e.message);
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// SETTINGS
+// ══════════════════════════════════════════════════════════
+function saveSecretKey() {
+  const k = $('sk-input').value.trim();
+  if(!k) { alert('Secret key tidak boleh kosong!'); return; }
+  localStorage.setItem('secretKey', k);
+  generateAdminQR(todayStr());
+  alert('✅ Secret key diperbarui! QR code sudah di-regenerate.');
+}
+
+function changePass() {
+  const np = $('new-pass').value;
+  if(np.length < 4) { alert('Minimal 4 karakter!'); return; }
+  localStorage.setItem('adminPass', np);
+  $('new-pass').value = '';
+  alert('✅ Password admin berhasil diubah!');
+}
+
+function logoutAdmin() {
+  if(unsubLive) { unsubLive(); unsubLive=null; }
+  showScreen('screen-role');
+}
+
+// ══════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded', () => {
+  $('tanggal').value = todayStr();
+  $('filter-date').value = todayStr();
+
+  // Isi ulang form setup jika ada config tersimpan
+  const saved = localStorage.getItem('fbConfig');
+  if(saved) {
+    const c = JSON.parse(saved);
+    $('cfg-apiKey').value = c.apiKey || '';
+    $('cfg-authDomain').value = c.authDomain || '';
+    $('cfg-projectId').value = c.projectId || '';
+    $('cfg-storageBucket').value = c.storageBucket || '';
+    $('cfg-messagingSenderId').value = c.messagingSenderId || '';
+    $('cfg-appId').value = c.appId || '';
+    $('cfg-secretKey').value = localStorage.getItem('secretKey') || 'ABSEN2025';
+    $('cfg-adminPass').value = localStorage.getItem('adminPass') || 'admin123';
+  }
+
+  if(loadConfig()) {
+    startApp();
+  } else {
+    showScreen('screen-setup');
+  }
+});
+</script>
+</body>
+</html>
